@@ -25,7 +25,7 @@ import (
 
 func main() {
 	ctx := context.Background()
-	client, err := boe.New("") // reads BOE_API_KEY
+	client, err := boe.New() // reads BOE_API_KEY
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -58,10 +58,11 @@ func main() {
 
 ## Configure the client
 
-`boe.New(apiKey, opts...)` builds a client. An empty `apiKey` reads `BOE_API_KEY`. `New` returns an error for an empty key and an unset `BOE_API_KEY`.
+`boe.New(opts...)` builds a client. `boe.New()` reads `BOE_API_KEY`. `boe.New(boe.WithAPIKey(key))` uses the key you pass. An empty `WithAPIKey` reads `BOE_API_KEY` too. `New` returns an error when both are empty.
 
 | Option | Default |
 |---|---|
+| `boe.WithAPIKey(key)` | `BOE_API_KEY` |
 | `boe.WithBaseURL(url)` | `BOE_BASE_URL`, then `https://api.boerules.com/v1` |
 | `boe.WithExecuteBaseURL(url)` | the base URL |
 | `boe.WithHTTPClient(httpClient)` | an `*http.Client` with a 30 second `Timeout` |

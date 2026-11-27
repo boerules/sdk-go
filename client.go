@@ -5,7 +5,7 @@
 // Every call goes over the network to BOE. The wire contract is the BOE SDK
 // wire protocol, shared by the TypeScript, Python and Java clients.
 //
-//	client, err := boe.New("")
+//	client, err := boe.New()
 //	if err != nil {
 //		log.Fatal(err)
 //	}
@@ -28,7 +28,7 @@ import (
 
 // SDKVersion is this module's release version. It travels in the
 // X-BOE-SDK-Version request header.
-const SDKVersion = "0.1.0"
+const SDKVersion = "0.2.0"
 
 // DefaultBaseURL is the control plane base URL. Execute and batch calls use it
 // too until a separate execute base URL is configured.
@@ -84,11 +84,16 @@ func WithMaxRetries(maxRetries int) Option {
 	return func(client *Client) { client.maxRetries = maxRetries }
 }
 
-// New builds a Client. An empty apiKey reads the BOE_API_KEY environment
-// variable. New returns an error when neither holds a key.
-func New(apiKey string, opts ...Option) (*Client, error) {
+// WithAPIKey sets the API key. An empty key reads the BOE_API_KEY
+// environment variable, the same as passing no option.
+func WithAPIKey(apiKey string) Option {
+	return func(client *Client) { client.apiKey = apiKey }
+}
+
+// New builds a Client. Without WithAPIKey, New reads the BOE_API_KEY
+// environment variable. New returns an error when neither holds a key.
+func New(opts ...Option) (*Client, error) {
 	client := &Client{
-		apiKey:     apiKey,
 		maxRetries: DefaultMaxRetries,
 		waitFor:    sleepUnlessCanceled,
 	}
@@ -99,7 +104,7 @@ func New(apiKey string, opts ...Option) (*Client, error) {
 		client.apiKey = os.Getenv("BOE_API_KEY")
 	}
 	if client.apiKey == "" {
-		return nil, errors.New("boe: no API key. Pass one to boe.New or set the BOE_API_KEY environment variable")
+		return nil, errors.New("boe: no API key. Pass one with boe.WithAPIKey or set the BOE_API_KEY environment variable")
 	}
 	if client.baseURL == "" {
 		client.baseURL = os.Getenv("BOE_BASE_URL")

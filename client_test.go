@@ -11,16 +11,16 @@ import (
 
 func TestNewRefusesAMissingAPIKey(t *testing.T) {
 	t.Setenv("BOE_API_KEY", "")
-	_, err := New("")
+	_, err := New()
 	if err == nil || !strings.Contains(err.Error(), "BOE_API_KEY") {
-		t.Fatalf("New(\"\") error = %v, want one naming BOE_API_KEY", err)
+		t.Fatalf("New() error = %v, want one naming BOE_API_KEY", err)
 	}
 }
 
 func TestNewReadsTheEnvironment(t *testing.T) {
 	t.Setenv("BOE_API_KEY", testAPIKey)
 	t.Setenv("BOE_BASE_URL", "https://staging.example.test/v1/")
-	client, err := New("")
+	client, err := New()
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
@@ -37,7 +37,7 @@ func TestNewReadsTheEnvironment(t *testing.T) {
 
 func TestNewDefaults(t *testing.T) {
 	t.Setenv("BOE_BASE_URL", "")
-	client, err := New(testAPIKey)
+	client, err := New(WithAPIKey(testAPIKey))
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
@@ -57,7 +57,7 @@ func TestNewDefaults(t *testing.T) {
 
 func TestOptionsOverrideTheDefaults(t *testing.T) {
 	httpClient := &http.Client{}
-	client, err := New(testAPIKey,
+	client, err := New(WithAPIKey(testAPIKey),
 		WithBaseURL("https://cp.example.test/v1/"),
 		WithExecuteBaseURL("https://execute.example.test/v1/"),
 		WithHTTPClient(httpClient),
@@ -246,5 +246,45 @@ func TestBackoffStartsAt100msAndDoubles(t *testing.T) {
 		if waits[i] != want[i] {
 			t.Errorf("waits = %v, want %v", waits, want)
 		}
+	}
+}
+
+func TestNewUsesTheOptionKey(t *testing.T) {
+	t.Setenv("BOE_API_KEY", "")
+	client, err := New(WithAPIKey("option-key"))
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+	if client.apiKey != "option-key" {
+		t.Errorf("apiKey = %q, want the option key", client.apiKey)
+	}
+}
+
+func TestNewOptionKeyWinsOverTheEnvironment(t *testing.T) {
+	t.Setenv("BOE_API_KEY", "env-key")
+	client, err := New(WithAPIKey("option-key"))
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+	if client.apiKey != "option-key" {
+		t.Errorf("apiKey = %q, want the option key over the environment", client.apiKey)
+	}
+}
+
+func TestNewEmptyOptionKeyReadsTheEnvironment(t *testing.T) {
+	t.Setenv("BOE_API_KEY", "env-key")
+	client, err := New(WithAPIKey(""))
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+	if client.apiKey != "env-key" {
+		t.Errorf("apiKey = %q, want the environment key", client.apiKey)
+	}
+}
+
+func TestNewEmptyOptionKeyAndEmptyEnvironmentFails(t *testing.T) {
+	t.Setenv("BOE_API_KEY", "")
+	if _, err := New(WithAPIKey("")); err == nil || !strings.Contains(err.Error(), "BOE_API_KEY") {
+		t.Fatalf("New(WithAPIKey(\"\")) error = %v, want one naming BOE_API_KEY", err)
 	}
 }

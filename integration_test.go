@@ -18,7 +18,7 @@ func TestIntegrationRegisterAndExecute(t *testing.T) {
 	if os.Getenv("BOE_API_KEY") == "" {
 		t.Skip("BOE_API_KEY is unset")
 	}
-	client, err := New("")
+	client, err := New()
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}

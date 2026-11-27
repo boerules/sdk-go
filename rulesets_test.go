@@ -200,7 +200,7 @@ func TestExecuteWithEveryOption(t *testing.T) {
 
 func TestExecuteGoesToTheExecuteBaseURL(t *testing.T) {
 	fake := newFakeBOE(t, cannedAnswer{200, executeAnswerBody})
-	client, err := New(testAPIKey, WithBaseURL("https://cp.invalid/v1"), WithExecuteBaseURL(fake.server.URL+"/v1/"))
+	client, err := New(WithAPIKey(testAPIKey), WithBaseURL("https://cp.invalid/v1"), WithExecuteBaseURL(fake.server.URL+"/v1/"))
 	if err != nil {
 		t.Fatal(err)
 	}

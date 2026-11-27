@@ -83,7 +83,7 @@ func (fake *fakeBOE) onlyRequest(t *testing.T) recordedRequest {
 // newTestClient builds a client against the fake with a no wait backoff.
 func newTestClient(t *testing.T, fake *fakeBOE, opts ...Option) *Client {
 	t.Helper()
-	client, err := New(testAPIKey, append([]Option{WithBaseURL(fake.server.URL + "/v1")}, opts...)...)
+	client, err := New(append([]Option{WithAPIKey(testAPIKey), WithBaseURL(fake.server.URL + "/v1")}, opts...)...)
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
