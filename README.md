@@ -1,0 +1,155 @@
+# BOE Go SDK
+
+The Go client for the BOE business rule engine. It registers rulesets, executes them against facts, runs batches and reads the decision log. Every call goes over the network to the BOE API.
+
+## Install
+
+```sh
+go get boerules.com/go/sdk
+```
+
+The module needs Go 1.22 or later. It depends on the standard library only. The import path is `boerules.com/go/sdk` and the package name is `boe`.
+
+## Register and execute a ruleset
+
+```go
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+
+	boe "boerules.com/go/sdk"
+)
+
+func main() {
+	ctx := context.Background()
+	client, err := boe.New("") // reads BOE_API_KEY
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	registered, err := client.Register(ctx, map[string]any{
+		"id":   "credit-score",
+		"mode": "scoring",
+		"rules": []any{map[string]any{
+			"id":     "income-score",
+			"inputs": []any{map[string]any{"name": "a", "type": "Applicant"}},
+			"then":   map[string]any{"score": []any{"multiply", 0.001, "$a.income"}},
+		}},
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	facts := map[string]any{"Applicant": []any{map[string]any{"income": 72000}}}
+	execution, err := client.Execute(ctx, registered.ShortCode, facts, &boe.ExecuteOptions{Version: registered.Version})
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println(string(execution.Result))
+}
+```
+
+`Register` takes any value that encodes to a JSON object with `id` and `mode`: a map, a struct or a `json.RawMessage`. BOE computes the version. A register that repeats the latest content publishes nothing and answers that version.
+
+`Execute` takes the short code, the facts and an optional `*boe.ExecuteOptions`. Pass `nil` to run the version live in the key's environment. `Result` holds the engine result as raw JSON. Decode it into your own type with `execution.DecodeResult(&target)`.
+
+## Configure the client
+
+`boe.New(apiKey, opts...)` builds a client. An empty `apiKey` reads `BOE_API_KEY`. `New` returns an error for an empty key and an unset `BOE_API_KEY`.
+
+| Option | Default |
+|---|---|
+| `boe.WithBaseURL(url)` | `BOE_BASE_URL`, then `https://api.boerules.com/v1` |
+| `boe.WithExecuteBaseURL(url)` | the base URL |
+| `boe.WithHTTPClient(httpClient)` | an `*http.Client` with a 30 second `Timeout` |
+| `boe.WithMaxRetries(n)` | `3` |
+
+Every method takes a `context.Context` first. Cancel the context or give it a deadline to bound a call across its retries. A `Client` is safe for concurrent use.
+
+## Methods
+
+| Method | Route |
+|---|---|
+| `Register` | `POST /register` |
+| `Execute` | `POST /execute/{shortCode}` |
+| `SubmitBatch` | `POST /execute-batch/{shortCode}` |
+| `GetBatchStatus` | `GET /execute-batch/{batchCode}` |
+| `GetBatchItems` | `GET /execute-batch/{batchCode}/items` |
+| `PollBatch` | reads `GetBatchStatus` until the batch is `completed`, `partial` or `failed` |
+| `ListExecutions` | `GET /executions` |
+| `GetExecution` | `GET /executions/{executionId}` |
+
+`ListExecutions` answers one page. Pass its `NextPageCursor` as `PageCursor` to read the next one. An empty `NextPageCursor` marks the last page.
+
+## Handle errors
+
+Every BOE refusal comes back as a `*boe.Error`. Read it with `errors.As`.
+
+```go
+_, err := client.Execute(ctx, shortCode, facts, nil)
+var apiErr *boe.Error
+switch {
+case err == nil:
+case errors.Is(err, boe.ErrRulesetNotLiveInEnvironment):
+	log.Print("Promote a version into this key's environment.")
+case errors.As(err, &apiErr) && errors.Is(err, boe.ErrFactValidation):
+	for _, issue := range apiErr.ValidationErrors {
+		log.Printf("%s: %s", issue.InstancePath, issue.Message)
+	}
+case errors.As(err, &apiErr):
+	log.Printf("BOE answered %d %s: %s", apiErr.StatusCode, apiErr.Code, apiErr.Message)
+default:
+	log.Printf("BOE could not be reached: %v", err)
+}
+```
+
+A `*boe.Error` carries these fields.
+
+| Field | Holds |
+|---|---|
+| `StatusCode` | the HTTP status |
+| `Code` | the refusal code, such as `ruleset_archived`, or empty |
+| `Message` | the sentence BOE answered |
+| `RequestID` | the id a register `500` carries, for support |
+| `ValidationErrors` | the fact failures of an execute `400` |
+| `SchemaError` | the compiler message for a stored input schema that does not compile |
+| `Endpoint` | the URL the call went to |
+| `Body` | the response body as BOE sent it |
+
+`errors.Is` matches these values.
+
+| Value | Status and code |
+|---|---|
+| `boe.ErrProductionKeyCannotRegister` | register `403` `production_environment_key_cannot_register` |
+| `boe.ErrRulesetEngineModeMismatch` | register `409` `RULESET_ENGINE_MODE_MISMATCH` |
+| `boe.ErrRulesetArchived` | register `409` and execute `410` `ruleset_archived` |
+| `boe.ErrRulesetNotLiveInEnvironment` | execute `404` `ruleset_not_live_in_environment` |
+| `boe.ErrSubscriptionLapsed` | execute and batch submit `429` `subscription_lapsed` |
+| `boe.ErrSubscriptionMissing` | execute and batch submit `429` `subscription_missing` |
+| `boe.ErrFactValidation` | execute `400` with `ValidationErrors` |
+| `boe.ErrInvalidResponse` | a `2xx` whose body is empty or not valid JSON |
+
+A call that gets no answer returns the transport error, wrapped with the method and URL. `errors.Is(err, context.DeadlineExceeded)` and `errors.Is(err, context.Canceled)` read it.
+
+## Retries
+
+The client retries a network failure, a client timeout, and the statuses `500`, `502`, `503` and `504`. It waits 100 ms before the first retry and doubles the wait each time. It stops after `3` retries and answers the last error.
+
+Every other status returns at once. `429` is final. A `2xx` with a bad body is final, because the call may have taken effect.
+
+Register is safe to retry. An execute retried after a lost response runs the ruleset again, and the decision log records both runs.
+
+## Request headers
+
+Every request sends `Authorization: Bearer <api key>`, `Content-Type: application/json`, `X-BOE-SDK: go` and `X-BOE-SDK-Version` set to `boe.SDKVersion`.
+
+## Versioning
+
+The module is at `v0`. Minor releases may change the API until `v1`.
+
+## License
+
+MIT. See [LICENSE](LICENSE).
