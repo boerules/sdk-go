@@ -64,7 +64,7 @@ func main() {
 |---|---|
 | `boe.WithAPIKey(key)` | `BOE_API_KEY` |
 | `boe.WithBaseURL(url)` | `BOE_BASE_URL`, then `https://api.boerules.com/v1` |
-| `boe.WithExecuteBaseURL(url)` | the base URL |
+| `boe.WithExecuteBaseURL(url)` | `https://execute.boerules.com/v1`, or the base URL when you set `WithBaseURL` or `BOE_BASE_URL` |
 | `boe.WithHTTPClient(httpClient)` | an `*http.Client` with a 30 second `Timeout` |
 | `boe.WithMaxRetries(n)` | `3` |
 

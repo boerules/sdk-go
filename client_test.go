@@ -44,7 +44,7 @@ func TestNewDefaults(t *testing.T) {
 	if client.BaseURL() != "https://api.boerules.com/v1" {
 		t.Errorf("BaseURL = %q", client.BaseURL())
 	}
-	if client.ExecuteBaseURL() != "https://api.boerules.com/v1" {
+	if client.ExecuteBaseURL() != "https://execute.boerules.com/v1" {
 		t.Errorf("ExecuteBaseURL = %q", client.ExecuteBaseURL())
 	}
 	if client.maxRetries != 3 {

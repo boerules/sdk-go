@@ -34,6 +34,9 @@ const SDKVersion = "0.2.0"
 // too until a separate execute base URL is configured.
 const DefaultBaseURL = "https://api.boerules.com/v1"
 
+// DefaultExecuteBaseURL is the default base URL for execute and batch calls.
+const DefaultExecuteBaseURL = "https://execute.boerules.com/v1"
+
 // DefaultMaxRetries is the number of retries after the first attempt.
 const DefaultMaxRetries = 3
 
@@ -109,12 +112,18 @@ func New(opts ...Option) (*Client, error) {
 	if client.baseURL == "" {
 		client.baseURL = os.Getenv("BOE_BASE_URL")
 	}
+	baseURLConfigured := client.baseURL != ""
 	if client.baseURL == "" {
 		client.baseURL = DefaultBaseURL
 	}
 	client.baseURL = strings.TrimRight(client.baseURL, "/")
 	if client.executeBaseURL == "" {
-		client.executeBaseURL = client.baseURL
+		// A caller who points the base URL elsewhere keeps execute there too.
+		if baseURLConfigured {
+			client.executeBaseURL = client.baseURL
+		} else {
+			client.executeBaseURL = DefaultExecuteBaseURL
+		}
 	}
 	client.executeBaseURL = strings.TrimRight(client.executeBaseURL, "/")
 	if client.httpClient == nil {
