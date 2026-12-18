@@ -28,14 +28,11 @@ import (
 
 // SDKVersion is this module's release version. It travels in the
 // X-BOE-SDK-Version request header.
-const SDKVersion = "0.2.0"
+const SDKVersion = "0.4.0"
 
-// DefaultBaseURL is the control plane base URL. Execute and batch calls use it
-// too until a separate execute base URL is configured.
+// DefaultBaseURL is the one base URL every call uses: control plane, execute
+// and batch.
 const DefaultBaseURL = "https://api.boerules.com/v1"
-
-// DefaultExecuteBaseURL is the default base URL for execute and batch calls.
-const DefaultExecuteBaseURL = "https://execute.boerules.com/v1"
 
 // DefaultMaxRetries is the number of retries after the first attempt.
 const DefaultMaxRetries = 3
@@ -52,27 +49,20 @@ const firstRetryBackoff = 100 * time.Millisecond
 // Client calls the BOE HTTP API with one API key. A Client is safe for
 // concurrent use by several goroutines.
 type Client struct {
-	apiKey         string
-	baseURL        string
-	executeBaseURL string
-	httpClient     *http.Client
-	maxRetries     int
-	waitFor        func(ctx context.Context, wait time.Duration) error
+	apiKey     string
+	baseURL    string
+	httpClient *http.Client
+	maxRetries int
+	waitFor    func(ctx context.Context, wait time.Duration) error
 }
 
 // Option configures a Client in New.
 type Option func(*Client)
 
-// WithBaseURL sets the control plane base URL. One trailing slash is removed.
+// WithBaseURL sets the base URL for every call, execute and batch included. One trailing slash is removed.
 // It defaults to BOE_BASE_URL, then DefaultBaseURL.
 func WithBaseURL(baseURL string) Option {
 	return func(client *Client) { client.baseURL = baseURL }
-}
-
-// WithExecuteBaseURL sets the base URL for execute and batch calls. It
-// defaults to the control plane base URL.
-func WithExecuteBaseURL(executeBaseURL string) Option {
-	return func(client *Client) { client.executeBaseURL = executeBaseURL }
 }
 
 // WithHTTPClient sets the HTTP client every request goes through. Its Timeout
@@ -112,20 +102,10 @@ func New(opts ...Option) (*Client, error) {
 	if client.baseURL == "" {
 		client.baseURL = os.Getenv("BOE_BASE_URL")
 	}
-	baseURLConfigured := client.baseURL != ""
 	if client.baseURL == "" {
 		client.baseURL = DefaultBaseURL
 	}
 	client.baseURL = strings.TrimRight(client.baseURL, "/")
-	if client.executeBaseURL == "" {
-		// A caller who points the base URL elsewhere keeps execute there too.
-		if baseURLConfigured {
-			client.executeBaseURL = client.baseURL
-		} else {
-			client.executeBaseURL = DefaultExecuteBaseURL
-		}
-	}
-	client.executeBaseURL = strings.TrimRight(client.executeBaseURL, "/")
 	if client.httpClient == nil {
 		client.httpClient = &http.Client{Timeout: DefaultHTTPTimeout}
 	}
@@ -135,11 +115,8 @@ func New(opts ...Option) (*Client, error) {
 	return client, nil
 }
 
-// BaseURL returns the control plane base URL the client calls.
+// BaseURL returns the base URL the client calls.
 func (client *Client) BaseURL() string { return client.baseURL }
-
-// ExecuteBaseURL returns the base URL execute and batch calls go to.
-func (client *Client) ExecuteBaseURL() string { return client.executeBaseURL }
 
 // send makes one BOE call with retries and decodes a 2xx body into
 // decodedResponse. requestBody is nil for a GET.
@@ -263,8 +240,8 @@ func isRetryableStatus(statusCode int) bool {
 // isExecuteURL reports a single execute or batch submit call, whose 400
 // answers are fact or execution refusals.
 func isExecuteURL(client *Client, endpointURL string) bool {
-	return strings.HasPrefix(endpointURL, client.executeBaseURL+"/execute/") ||
-		strings.HasPrefix(endpointURL, client.executeBaseURL+"/execute-batch/")
+	return strings.HasPrefix(endpointURL, client.baseURL+"/execute/") ||
+		strings.HasPrefix(endpointURL, client.baseURL+"/execute-batch/")
 }
 
 // encodeJSON encodes without HTML escaping, so <, > and & reach BOE as typed.

@@ -43,7 +43,7 @@ func (client *Client) Register(ctx context.Context, ruleset any) (*RegisterResul
 	}
 	// A register Lambda deployed before #1114 answers no executeUrl.
 	if result.ExecuteURL == "" && result.ShortCode != "" {
-		result.ExecuteURL = client.executeBaseURL + "/execute/" + url.PathEscape(result.ShortCode)
+		result.ExecuteURL = client.baseURL + "/execute/" + url.PathEscape(result.ShortCode)
 	}
 	return &result, nil
 }
@@ -132,7 +132,7 @@ func (client *Client) Execute(ctx context.Context, shortCode string, facts any, 
 	if opts == nil {
 		opts = &ExecuteOptions{}
 	}
-	endpointURL := client.executeBaseURL + "/execute/" + url.PathEscape(shortCode)
+	endpointURL := client.baseURL + "/execute/" + url.PathEscape(shortCode)
 	if opts.Version != "" {
 		endpointURL += "?" + url.Values{"version": {opts.Version}}.Encode()
 	}

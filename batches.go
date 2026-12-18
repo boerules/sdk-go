@@ -129,7 +129,7 @@ func (client *Client) SubmitBatch(ctx context.Context, shortCode string, items [
 	if len(items) == 0 {
 		return nil, errors.New("boe: SubmitBatch needs at least one item")
 	}
-	endpointURL := client.executeBaseURL + "/execute-batch/" + url.PathEscape(shortCode)
+	endpointURL := client.baseURL + "/execute-batch/" + url.PathEscape(shortCode)
 	var result BatchSubmitResult
 	if err := client.send(ctx, http.MethodPost, endpointURL, batchSubmitRequestBody{Items: items, Options: options}, &result); err != nil {
 		return nil, err
@@ -142,7 +142,7 @@ func (client *Client) GetBatchStatus(ctx context.Context, batchCode string) (*Ba
 	if batchCode == "" {
 		return nil, errors.New("boe: GetBatchStatus needs a batch code")
 	}
-	endpointURL := client.executeBaseURL + "/execute-batch/" + url.PathEscape(batchCode)
+	endpointURL := client.baseURL + "/execute-batch/" + url.PathEscape(batchCode)
 	var status BatchStatus
 	if err := client.send(ctx, http.MethodGet, endpointURL, nil, &status); err != nil {
 		return nil, err
@@ -155,7 +155,7 @@ func (client *Client) GetBatchItems(ctx context.Context, batchCode string, opts 
 	if batchCode == "" {
 		return nil, errors.New("boe: GetBatchItems needs a batch code")
 	}
-	endpointURL := client.executeBaseURL + "/execute-batch/" + url.PathEscape(batchCode) + "/items"
+	endpointURL := client.baseURL + "/execute-batch/" + url.PathEscape(batchCode) + "/items"
 	if opts != nil {
 		query := url.Values{}
 		if opts.Offset != 0 {

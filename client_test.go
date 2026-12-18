@@ -30,9 +30,6 @@ func TestNewReadsTheEnvironment(t *testing.T) {
 	if client.BaseURL() != "https://staging.example.test/v1" {
 		t.Errorf("BaseURL = %q, want the trailing slash removed", client.BaseURL())
 	}
-	if client.ExecuteBaseURL() != client.BaseURL() {
-		t.Errorf("ExecuteBaseURL = %q, want the control plane base URL", client.ExecuteBaseURL())
-	}
 }
 
 func TestNewDefaults(t *testing.T) {
@@ -43,9 +40,6 @@ func TestNewDefaults(t *testing.T) {
 	}
 	if client.BaseURL() != "https://api.boerules.com/v1" {
 		t.Errorf("BaseURL = %q", client.BaseURL())
-	}
-	if client.ExecuteBaseURL() != "https://execute.boerules.com/v1" {
-		t.Errorf("ExecuteBaseURL = %q", client.ExecuteBaseURL())
 	}
 	if client.maxRetries != 3 {
 		t.Errorf("maxRetries = %d, want 3", client.maxRetries)
@@ -59,15 +53,14 @@ func TestOptionsOverrideTheDefaults(t *testing.T) {
 	httpClient := &http.Client{}
 	client, err := New(WithAPIKey(testAPIKey),
 		WithBaseURL("https://cp.example.test/v1/"),
-		WithExecuteBaseURL("https://execute.example.test/v1/"),
 		WithHTTPClient(httpClient),
 		WithMaxRetries(0),
 	)
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
-	if client.BaseURL() != "https://cp.example.test/v1" || client.ExecuteBaseURL() != "https://execute.example.test/v1" {
-		t.Errorf("base URLs = %q and %q", client.BaseURL(), client.ExecuteBaseURL())
+	if client.BaseURL() != "https://cp.example.test/v1" {
+		t.Errorf("BaseURL = %q", client.BaseURL())
 	}
 	if client.httpClient != httpClient || client.maxRetries != 0 {
 		t.Errorf("http client or retries not applied")

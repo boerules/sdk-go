@@ -64,12 +64,12 @@ func TestRegisterAcceptsRawJSON(t *testing.T) {
 
 func TestRegisterBuildsExecuteURLWhenTheServerOmitsIt(t *testing.T) {
 	fake := newFakeBOE(t, cannedAnswer{200, `{"rulesetId":"r","shortCode":"k7x2m9","engineMode":"scoring","version":"1.0.1","created":false,"endpoint":"/scoring/k7x2m9"}`})
-	client := newTestClient(t, fake, WithExecuteBaseURL("https://execute.example.test/v1/"))
+	client := newTestClient(t, fake)
 	result, err := client.Register(context.Background(), creditScoreRuleset)
 	if err != nil {
 		t.Fatalf("Register: %v", err)
 	}
-	if result.ExecuteURL != "https://execute.example.test/v1/execute/k7x2m9" {
+	if result.ExecuteURL != fake.server.URL+"/v1/execute/k7x2m9" {
 		t.Errorf("ExecuteURL = %q", result.ExecuteURL)
 	}
 	if result.Created {
@@ -175,7 +175,7 @@ func TestExecuteWithoutOptions(t *testing.T) {
 
 func TestExecuteWithEveryOption(t *testing.T) {
 	fake := newFakeBOE(t, cannedAnswer{200, `{"executionId":"e","result":{},"lineage":{"executionId":"e"}}`})
-	client := newTestClient(t, fake, WithExecuteBaseURL(""))
+	client := newTestClient(t, fake)
 	result, err := client.Execute(context.Background(), "k7x2m9", applicantFacts, &ExecuteOptions{
 		Version:                "1.0.0+build/1",
 		Lineage:                true,
@@ -199,12 +199,9 @@ func TestExecuteWithEveryOption(t *testing.T) {
 	}
 }
 
-func TestExecuteGoesToTheExecuteBaseURL(t *testing.T) {
+func TestExecuteGoesToTheBaseURL(t *testing.T) {
 	fake := newFakeBOE(t, cannedAnswer{200, executeAnswerBody})
-	client, err := New(WithAPIKey(testAPIKey), WithBaseURL("https://cp.invalid/v1"), WithExecuteBaseURL(fake.server.URL+"/v1/"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	client := newTestClient(t, fake)
 	if _, err := client.Execute(context.Background(), "a/b", applicantFacts, nil); err != nil {
 		t.Fatalf("Execute: %v", err)
 	}
