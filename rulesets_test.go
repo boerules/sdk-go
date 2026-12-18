@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"testing"
+	"time"
 )
 
 const registerAnswerBody = `{
@@ -275,6 +276,98 @@ func TestExecuteSchemaErrorRefusal(t *testing.T) {
 	_, err := client.Execute(context.Background(), "k7x2m9", applicantFacts, nil)
 	var apiErr *Error
 	if !errors.As(err, &apiErr) || apiErr.SchemaError != "bad $ref" || errors.Is(err, ErrFactValidation) {
+		t.Fatalf("err = %#v", err)
+	}
+}
+
+const rulesetVersionReadBody = `{"rulesetId":"9b0c6f7e-3d1a-4c55-8a51-2f0e6d4b7a10","engineMode":"scoring","version":"1.4.0","publishedAt":"2026-12-17T14:02:11.482Z","compiledDefinitionSha256Hex":"5f1ce9","authoredSource":{"id":"credit-score"},"compiledDefinition":{"rules":[]},"inputSchema":{"type":"object"},"outputSchema":null}`
+
+func TestReadRulesetVersionSendsBothEscapedSegments(t *testing.T) {
+	fake := newFakeBOE(t, cannedAnswer{200, rulesetVersionReadBody})
+	client := newTestClient(t, fake)
+	if _, err := client.ReadRulesetVersion(context.Background(), "id/with space", "1.4.0+b/1"); err != nil {
+		t.Fatal(err)
+	}
+	request := fake.onlyRequest(t)
+	if request.Method != "GET" || request.Path != "/v1/rulesets/id%2Fwith%20space/versions/1.4.0+b%2F1" || request.RawQuery != "" || len(request.Body) != 0 {
+		t.Errorf("request = %s %s ?%s body=%d", request.Method, request.Path, request.RawQuery, len(request.Body))
+	}
+	assertWireHeaders(t, request)
+}
+
+func TestReadRulesetVersionSendsLiveUnchanged(t *testing.T) {
+	fake := newFakeBOE(t, cannedAnswer{200, rulesetVersionReadBody})
+	client := newTestClient(t, fake)
+	if _, err := client.ReadRulesetVersion(context.Background(), "r-uuid", "live"); err != nil {
+		t.Fatal(err)
+	}
+	if got := fake.onlyRequest(t).Path; got != "/v1/rulesets/r-uuid/versions/live" {
+		t.Errorf("path = %s", got)
+	}
+}
+
+func TestReadRulesetVersionDecodesEveryField(t *testing.T) {
+	fake := newFakeBOE(t, cannedAnswer{200, rulesetVersionReadBody})
+	client := newTestClient(t, fake)
+	read, err := client.ReadRulesetVersion(context.Background(), "r-uuid", "live")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if read.RulesetID != "9b0c6f7e-3d1a-4c55-8a51-2f0e6d4b7a10" || read.EngineMode != "scoring" || read.Version != "1.4.0" || read.CompiledDefinitionSha256Hex != "5f1ce9" {
+		t.Errorf("read = %+v", read)
+	}
+	if !read.PublishedAt.Equal(time.Date(2026, 12, 17, 14, 2, 11, 482_000_000, time.UTC)) {
+		t.Errorf("PublishedAt = %v", read.PublishedAt)
+	}
+	assertJSONEqual(t, read.AuthoredSource, `{"id":"credit-score"}`)
+	assertJSONEqual(t, read.CompiledDefinition, `{"rules":[]}`)
+	assertJSONEqual(t, read.InputSchema, `{"type":"object"}`)
+	if string(read.OutputSchema) != "null" {
+		t.Errorf("OutputSchema = %s", read.OutputSchema)
+	}
+}
+
+func TestReadRulesetVersionKeepsNullEngineModeAndDigestEmpty(t *testing.T) {
+	fake := newFakeBOE(t, cannedAnswer{200, `{"rulesetId":"r","engineMode":null,"version":"1.0.0","publishedAt":"2026-12-17T14:02:11.482Z","compiledDefinitionSha256Hex":null,"authoredSource":{},"compiledDefinition":{},"inputSchema":null,"outputSchema":null}`})
+	client := newTestClient(t, fake)
+	read, err := client.ReadRulesetVersion(context.Background(), "r", "1.0.0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if read.EngineMode != "" || read.CompiledDefinitionSha256Hex != "" || string(read.InputSchema) != "null" {
+		t.Errorf("read = %+v", read)
+	}
+}
+
+func TestReadRulesetVersionRefusesAnEmptyRulesetIDOrVersion(t *testing.T) {
+	fake := newFakeBOE(t, cannedAnswer{200, rulesetVersionReadBody})
+	client := newTestClient(t, fake)
+	for _, args := range [][2]string{{"", "live"}, {"r-uuid", ""}} {
+		if _, err := client.ReadRulesetVersion(context.Background(), args[0], args[1]); err == nil {
+			t.Errorf("args %q: want an error", args)
+		}
+	}
+	if fake.requestCount() != 0 {
+		t.Errorf("requests = %d, want 0", fake.requestCount())
+	}
+}
+
+func TestReadRulesetVersionForbidden(t *testing.T) {
+	fake := newFakeBOE(t, cannedAnswer{403, `{"error":"This key belongs to another project."}`})
+	client := newTestClient(t, fake)
+	_, err := client.ReadRulesetVersion(context.Background(), "r-uuid", "live")
+	var apiErr *Error
+	if !errors.As(err, &apiErr) || apiErr.StatusCode != 403 || apiErr.Message != "This key belongs to another project." || apiErr.Code != "" {
+		t.Fatalf("err = %#v", err)
+	}
+}
+
+func TestReadRulesetVersionNotFound(t *testing.T) {
+	fake := newFakeBOE(t, cannedAnswer{404, `{"error":"Nothing is live for this ruleset."}`})
+	client := newTestClient(t, fake)
+	_, err := client.ReadRulesetVersion(context.Background(), "r-uuid", "live")
+	var apiErr *Error
+	if !errors.As(err, &apiErr) || apiErr.StatusCode != 404 || apiErr.Message != "Nothing is live for this ruleset." || apiErr.Code != "" {
 		t.Fatalf("err = %#v", err)
 	}
 }

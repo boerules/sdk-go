@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
+	"time"
 )
 
 // RegisterResult is the answer to Register.
@@ -152,4 +153,47 @@ func (client *Client) Execute(ctx context.Context, shortCode string, facts any, 
 		return nil, err
 	}
 	return &result, nil
+}
+
+// RulesetVersionRead is the answer to ReadRulesetVersion: one published
+// version's authored source, compiled definition and digest.
+type RulesetVersionRead struct {
+	// RulesetID is the ruleset's UUID.
+	RulesetID string `json:"rulesetId"`
+	// EngineMode is the mode the ruleset runs on. Empty when BOE holds none.
+	EngineMode string `json:"engineMode"`
+	// Version is the resolved version text. A read of "live" reports the
+	// version that was live.
+	Version string `json:"version"`
+	// PublishedAt is when this version was published.
+	PublishedAt time.Time `json:"publishedAt"`
+	// CompiledDefinitionSha256Hex is the digest of the compiled definition.
+	// Empty when BOE holds none.
+	CompiledDefinitionSha256Hex string `json:"compiledDefinitionSha256Hex"`
+	// AuthoredSource is the source as authored, a JSON object.
+	AuthoredSource json.RawMessage `json:"authoredSource"`
+	// CompiledDefinition is the compiled definition, a JSON object.
+	CompiledDefinition json.RawMessage `json:"compiledDefinition"`
+	// InputSchema is the input schema, or the JSON text null when absent.
+	InputSchema json.RawMessage `json:"inputSchema"`
+	// OutputSchema is the output schema, or the JSON text null when absent.
+	OutputSchema json.RawMessage `json:"outputSchema"`
+}
+
+// ReadRulesetVersion reads the authored source and compiled definition of one
+// published version of a ruleset. version is an exact version such as "1.4.0",
+// or "live". It is sent as typed; BOE resolves it.
+//
+// The key must be scoped to the ruleset's project. A 403 and a 404 come back
+// as *Error with StatusCode set and an empty Code.
+func (client *Client) ReadRulesetVersion(ctx context.Context, rulesetID, version string) (*RulesetVersionRead, error) {
+	if rulesetID == "" || version == "" {
+		return nil, errors.New("boe: ReadRulesetVersion needs a ruleset id and a version")
+	}
+	var read RulesetVersionRead
+	endpointURL := client.baseURL + "/rulesets/" + url.PathEscape(rulesetID) + "/versions/" + url.PathEscape(version)
+	if err := client.send(ctx, http.MethodGet, endpointURL, nil, &read); err != nil {
+		return nil, err
+	}
+	return &read, nil
 }

@@ -82,8 +82,19 @@ Every method takes a `context.Context` first. Cancel the context or give it a de
 | `PollBatch` | reads `GetBatchStatus` until the batch is `completed`, `partial` or `failed` |
 | `ListExecutions` | `GET /executions` |
 | `GetExecution` | `GET /executions/{executionId}` |
+| `ReadRulesetVersion` | `GET /rulesets/{rulesetId}/versions/{version}` |
 
 `ListExecutions` answers one page. Pass its `NextPageCursor` as `PageCursor` to read the next one. An empty `NextPageCursor` marks the last page.
+
+`ReadRulesetVersion` takes an exact version such as `1.4.0`, or `live`. The key must belong to the ruleset's project.
+
+```go
+read, err := client.ReadRulesetVersion(ctx, "9b0c6f7e-3d1a-4c55-8a51-2f0e6d4b7a10", "live")
+if err != nil {
+	return err
+}
+fmt.Println(read.Version, read.CompiledDefinitionSha256Hex)
+```
 
 ## Handle errors
 
