@@ -27,7 +27,8 @@ type Error struct {
 	Message string
 	// RequestID is the id a register 500 carries. Hand it to support.
 	RequestID string
-	// ValidationErrors lists the fact validation failures of an execute 400.
+	// ValidationErrors lists the validation failures of an execute or agent
+	// action report 400.
 	ValidationErrors []FactValidationIssue
 	// SchemaError is the compiler message of an execute 400 whose stored
 	// input schema does not compile.
@@ -101,6 +102,42 @@ var (
 	// ErrInvalidResponse is a 2xx whose body is empty or not valid JSON. The
 	// call may have taken effect, so the client does not retry it.
 	ErrInvalidResponse = errors.New("boe: invalid response body")
+	// ErrRulesetRecordsNoAgentActions is report 400 ruleset_records_no_agent_actions.
+	// The ruleset runs another engine mode.
+	ErrRulesetRecordsNoAgentActions = errors.New("boe: ruleset_records_no_agent_actions")
+	// ErrHistoryKeptByCaller is report 400 history_kept_by_caller.
+	// The ruleset leaves the history with the caller.
+	ErrHistoryKeptByCaller = errors.New("boe: history_kept_by_caller")
+	// ErrHostedHistoryDoesNotFitRuleset is execute 400 hosted_history_does_not_fit_ruleset.
+	// The history holds a tool or a currency this version cannot count.
+	ErrHostedHistoryDoesNotFitRuleset = errors.New("boe: hosted_history_does_not_fit_ruleset")
+	// ErrActionNotFound is report 404 action_not_found.
+	// BOE holds no record of the actionId.
+	ErrActionNotFound = errors.New("boe: action_not_found")
+	// ErrActionAlreadyCompleted is execute and report 409 action_already_completed.
+	// The action was already completed.
+	ErrActionAlreadyCompleted = errors.New("boe: action_already_completed")
+	// ErrActionAlreadyCancelled is execute 409 action_already_cancelled.
+	// The action was already cancelled.
+	ErrActionAlreadyCancelled = errors.New("boe: action_already_cancelled")
+	// ErrActionIDReused is execute 409 action_id_reused.
+	// The actionId names a different action.
+	ErrActionIDReused = errors.New("boe: action_id_reused")
+	// ErrActionIDExpired is execute 409 action_id_expired.
+	// The record of the actionId has expired.
+	ErrActionIDExpired = errors.New("boe: action_id_expired")
+	// ErrHostedHistoryAboveActionCap is execute 422 hosted_history_above_action_cap.
+	// The agent has too many counted actions.
+	ErrHostedHistoryAboveActionCap = errors.New("boe: hosted_history_above_action_cap")
+	// ErrHostedHistoryBusy is execute and report 503 hosted_history_busy.
+	// Other actions of the agent kept changing its history.
+	ErrHostedHistoryBusy = errors.New("boe: hosted_history_busy")
+	// ErrHostedHistoryUnavailable is execute and report 503 hosted_history_unavailable.
+	// The history could not be read or written.
+	ErrHostedHistoryUnavailable = errors.New("boe: hosted_history_unavailable")
+	// ErrAgentActionReportOutcomeUnknown is report 503 agent_action_report_outcome_unknown.
+	// The report may have landed.
+	ErrAgentActionReportOutcomeUnknown = errors.New("boe: agent_action_report_outcome_unknown")
 )
 
 var errorByCode = map[string]error{
@@ -110,6 +147,18 @@ var errorByCode = map[string]error{
 	"ruleset_archived":                           ErrRulesetArchived,
 	"subscription_lapsed":                        ErrSubscriptionLapsed,
 	"subscription_missing":                       ErrSubscriptionMissing,
+	"ruleset_records_no_agent_actions":           ErrRulesetRecordsNoAgentActions,
+	"history_kept_by_caller":                     ErrHistoryKeptByCaller,
+	"hosted_history_does_not_fit_ruleset":        ErrHostedHistoryDoesNotFitRuleset,
+	"action_not_found":                           ErrActionNotFound,
+	"action_already_completed":                   ErrActionAlreadyCompleted,
+	"action_already_cancelled":                   ErrActionAlreadyCancelled,
+	"action_id_reused":                           ErrActionIDReused,
+	"action_id_expired":                          ErrActionIDExpired,
+	"hosted_history_above_action_cap":            ErrHostedHistoryAboveActionCap,
+	"hosted_history_busy":                        ErrHostedHistoryBusy,
+	"hosted_history_unavailable":                 ErrHostedHistoryUnavailable,
+	"agent_action_report_outcome_unknown":        ErrAgentActionReportOutcomeUnknown,
 }
 
 // errorValuesThatAreCodes are error values BOE sends as the code itself.

@@ -69,6 +69,8 @@ func main() {
 
 Every method takes a `context.Context` first. Cancel the context or give it a deadline to bound a call across its retries. A `Client` is safe for concurrent use.
 
+Every attempt has a time limit that covers the response body. The HTTP client's `Timeout` bounds each attempt. A client you pass with no `Timeout` relies on the context deadline, which bounds the whole call. With neither one, the SDK bounds each attempt at 30 seconds.
+
 ## Methods
 
 | Method | Route |
@@ -82,6 +84,8 @@ Every method takes a `context.Context` first. Cancel the context or give it a de
 | `ListExecutions` | `GET /executions` |
 | `GetExecution` | `GET /executions/{executionId}` |
 | `ReadRulesetVersion` | `GET /rulesets/{rulesetId}/versions/{version}` |
+| `CompleteAgentAction` | `POST /agent-actions/{shortCode}/complete` |
+| `CancelAgentAction` | `POST /agent-actions/{shortCode}/cancel` |
 
 `ListExecutions` answers one page. Pass its `NextPageCursor` as `PageCursor` to read the next one. An empty `NextPageCursor` marks the last page.
 
@@ -94,6 +98,20 @@ if err != nil {
 }
 fmt.Println(read.Version, read.CompiledDefinitionSha256Hex)
 ```
+
+## Report agent actions
+
+These calls are not yet released. They serve an `agent-permissions` ruleset that sets `historyKeptBy` to `boe`.
+
+Make one `actionId` per action and send it in `facts.action.actionId`. After an `allow`, run the action and report how it ended. The execute result carries `HostedHistory`. A nil `RecordedAction` means there is nothing to report.
+
+```go
+finalAmount := 20.5
+completed, err := client.CompleteAgentAction(ctx, shortCode, "order-1042",
+	&boe.CompleteAgentActionOptions{FinalAmount: &finalAmount})
+```
+
+Leave `FinalAmount` nil to count the checked amount. A pointer to `0` sends `0`. If the action never ran, call `client.CancelAgentAction(ctx, shortCode, "order-1042")`. The SDK sends your `actionId` as you wrote it, and a retry sends the same bytes.
 
 ## Handle errors
 
@@ -125,7 +143,7 @@ A `*boe.Error` carries these fields.
 | `Code` | the refusal code, such as `ruleset_archived`, or empty |
 | `Message` | the sentence BOE answered |
 | `RequestID` | the id a register `500` carries, for support |
-| `ValidationErrors` | the fact failures of an execute `400` |
+| `ValidationErrors` | the validation failures of an execute or report `400` |
 | `SchemaError` | the compiler message for a stored input schema that does not compile |
 | `Endpoint` | the URL the call went to |
 | `Body` | the response body as BOE sent it |
@@ -140,8 +158,22 @@ A `*boe.Error` carries these fields.
 | `boe.ErrRulesetNotLiveInEnvironment` | execute `404` `ruleset_not_live_in_environment` |
 | `boe.ErrSubscriptionLapsed` | execute and batch submit `429` `subscription_lapsed` |
 | `boe.ErrSubscriptionMissing` | execute and batch submit `429` `subscription_missing` |
-| `boe.ErrFactValidation` | execute `400` with `ValidationErrors` |
+| `boe.ErrFactValidation` | execute or report `400` with `ValidationErrors` |
 | `boe.ErrInvalidResponse` | a `2xx` whose body is empty or not valid JSON |
+| `boe.ErrRulesetRecordsNoAgentActions` | report `400` `ruleset_records_no_agent_actions` |
+| `boe.ErrHistoryKeptByCaller` | report `400` `history_kept_by_caller` |
+| `boe.ErrHostedHistoryDoesNotFitRuleset` | execute `400` `hosted_history_does_not_fit_ruleset` |
+| `boe.ErrActionNotFound` | report `404` `action_not_found` |
+| `boe.ErrActionAlreadyCompleted` | execute and report `409` `action_already_completed` |
+| `boe.ErrActionAlreadyCancelled` | execute `409` `action_already_cancelled` |
+| `boe.ErrActionIDReused` | execute `409` `action_id_reused` |
+| `boe.ErrActionIDExpired` | execute `409` `action_id_expired` |
+| `boe.ErrHostedHistoryAboveActionCap` | execute `422` `hosted_history_above_action_cap` |
+| `boe.ErrHostedHistoryBusy` | execute and report `503` `hosted_history_busy` |
+| `boe.ErrHostedHistoryUnavailable` | execute and report `503` `hosted_history_unavailable` |
+| `boe.ErrAgentActionReportOutcomeUnknown` | report `503` `agent_action_report_outcome_unknown` |
+
+A code with no value here still arrives in `Code`.
 
 A call that gets no answer returns the transport error, wrapped with the method and URL. `errors.Is(err, context.DeadlineExceeded)` and `errors.Is(err, context.Canceled)` read it.
 
@@ -151,7 +183,7 @@ The client retries a network failure, a client timeout, and the statuses `500`, 
 
 Every other status returns at once. `429` is final. A `2xx` with a bad body is final, because the call may have taken effect.
 
-Register is safe to retry. An execute retried after a lost response runs the ruleset again, and the decision log records both runs.
+Register and the agent action reports are safe to retry. An execute retried after a lost response runs the ruleset again, and the decision log records both runs.
 
 ## Request headers
 

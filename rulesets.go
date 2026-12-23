@@ -110,6 +110,8 @@ type ExecuteResult struct {
 	// Lineage is the lineage envelope. It is present when
 	// ExecuteOptions.Lineage is true.
 	Lineage json.RawMessage `json:"lineage,omitempty"`
+	// HostedHistory is present for a ruleset that sets historyKeptBy to "boe".
+	HostedHistory *HostedHistory `json:"hostedHistory,omitempty"`
 }
 
 // DecodeResult decodes Result into target, a pointer to a struct or map that
@@ -123,8 +125,10 @@ func (result *ExecuteResult) DecodeResult(target any) error {
 // map[string]any{"Applicant": []any{map[string]any{"income": 72000}}}. opts
 // may be nil.
 //
-// A 5xx or network failure is retried. A retry after a lost response runs the
-// ruleset again, and the decision log records both runs.
+// A 500, 502, 503, 504 or network failure is retried with the same body. A
+// retry after a lost response runs the ruleset again, and the decision log
+// records both runs. For a ruleset that sets historyKeptBy to "boe", BOE
+// answers the repeated actionId from its record.
 func (client *Client) Execute(ctx context.Context, shortCode string, facts any, opts *ExecuteOptions) (*ExecuteResult, error) {
 	if shortCode == "" {
 		return nil, errors.New("boe: Execute needs a short code")

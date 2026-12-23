@@ -37,7 +37,8 @@ const DefaultBaseURL = "https://api.boerules.com/v1"
 // DefaultMaxRetries is the number of retries after the first attempt.
 const DefaultMaxRetries = 3
 
-// DefaultHTTPTimeout bounds one attempt on the default HTTP client.
+// DefaultHTTPTimeout bounds one attempt on the default HTTP client, and one
+// attempt on a client with no Timeout when the context has no deadline.
 const DefaultHTTPTimeout = 30 * time.Second
 
 // sdkLanguageHeaderValue is the X-BOE-SDK value this client sends.
@@ -54,6 +55,9 @@ type Client struct {
 	httpClient *http.Client
 	maxRetries int
 	waitFor    func(ctx context.Context, wait time.Duration) error
+	// unboundedAttemptTimeout bounds an attempt that neither the HTTP client
+	// nor the context bounds.
+	unboundedAttemptTimeout time.Duration
 }
 
 // Option configures a Client in New.
@@ -67,6 +71,9 @@ func WithBaseURL(baseURL string) Option {
 
 // WithHTTPClient sets the HTTP client every request goes through. Its Timeout
 // bounds each attempt. The default client has a 30 second timeout.
+//
+// With a Timeout of zero, a context deadline bounds the whole call. With
+// neither, each attempt is bounded by DefaultHTTPTimeout.
 func WithHTTPClient(httpClient *http.Client) Option {
 	return func(client *Client) { client.httpClient = httpClient }
 }
@@ -89,6 +96,8 @@ func New(opts ...Option) (*Client, error) {
 	client := &Client{
 		maxRetries: DefaultMaxRetries,
 		waitFor:    sleepUnlessCanceled,
+
+		unboundedAttemptTimeout: DefaultHTTPTimeout,
 	}
 	for _, opt := range opts {
 		opt(client)
@@ -158,7 +167,7 @@ func (client *Client) send(
 			return decodeSuccessBody(statusCode, endpointURL, responseBody, decodedResponse)
 		}
 
-		apiErr := errorFromResponse(statusCode, endpointURL, responseBody, isExecuteURL(client, endpointURL))
+		apiErr := errorFromResponse(statusCode, endpointURL, responseBody, answers400WithValidationDetail(client, endpointURL))
 		if isRetryableStatus(statusCode) {
 			lastRetryableErr = apiErr
 			continue
@@ -178,6 +187,12 @@ func (client *Client) sendOnce(
 	var bodyReader io.Reader
 	if requestBodyJSON != nil {
 		bodyReader = bytes.NewReader(requestBodyJSON)
+	}
+	// Without a bound, a body that stalls would hold the call for ever.
+	if _, hasDeadline := ctx.Deadline(); !hasDeadline && client.httpClient.Timeout <= 0 {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, client.unboundedAttemptTimeout)
+		defer cancel()
 	}
 	request, err := http.NewRequestWithContext(ctx, httpMethod, endpointURL, bodyReader)
 	if err != nil {
@@ -237,11 +252,12 @@ func isRetryableStatus(statusCode int) bool {
 	return false
 }
 
-// isExecuteURL reports a single execute or batch submit call, whose 400
-// answers are fact or execution refusals.
-func isExecuteURL(client *Client, endpointURL string) bool {
+// answers400WithValidationDetail reports an execute, batch submit or agent
+// action report call, whose 400 answers may list validation failures.
+func answers400WithValidationDetail(client *Client, endpointURL string) bool {
 	return strings.HasPrefix(endpointURL, client.baseURL+"/execute/") ||
-		strings.HasPrefix(endpointURL, client.baseURL+"/execute-batch/")
+		strings.HasPrefix(endpointURL, client.baseURL+"/execute-batch/") ||
+		strings.HasPrefix(endpointURL, client.baseURL+"/agent-actions/")
 }
 
 // encodeJSON encodes without HTML escaping, so <, > and & reach BOE as typed.
