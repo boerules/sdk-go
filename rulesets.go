@@ -24,6 +24,10 @@ type RegisterResult struct {
 	Created bool `json:"created"`
 	// ExecuteURL is the absolute URL that executes this ruleset.
 	ExecuteURL string `json:"executeUrl"`
+	// RegisterWarnings are plain sentences about a ruleset that registered and
+	// that its author should look at. It is nil when there are none. It is a
+	// pointer so that two RegisterResult values still compare with ==.
+	RegisterWarnings *[]string `json:"registerWarnings,omitempty"`
 }
 
 // Register registers a ruleset, or publishes a new version of one already
@@ -68,6 +72,9 @@ type ExecuteOptions struct {
 	RuleID string
 	// Scenario makes a pricing ruleset calculate under one named scenario.
 	Scenario string
+	// TargetOutcome is the outcome a path-to-yes ruleset must reach in this
+	// call. It replaces the ruleset's targetOutcome.
+	TargetOutcome string
 }
 
 // executeRequestOptions is the execute body's options object in wire names.
@@ -80,6 +87,7 @@ type executeRequestOptions struct {
 	ParentExecutionID      string `json:"parentExecutionId,omitempty"`
 	RuleID                 string `json:"ruleId,omitempty"`
 	Scenario               string `json:"scenario,omitempty"`
+	TargetOutcome          string `json:"targetOutcome,omitempty"`
 }
 
 type executeRequestBody struct {
@@ -150,6 +158,7 @@ func (client *Client) Execute(ctx context.Context, shortCode string, facts any, 
 			ParentExecutionID:      opts.ParentExecutionID,
 			RuleID:                 opts.RuleID,
 			Scenario:               opts.Scenario,
+			TargetOutcome:          opts.TargetOutcome,
 		},
 	}
 	var result ExecuteResult

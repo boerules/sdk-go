@@ -86,6 +86,7 @@ Every attempt has a time limit that covers the response body. The HTTP client's 
 | `ReadRulesetVersion` | `GET /rulesets/{rulesetId}/versions/{version}` |
 | `CompleteAgentAction` | `POST /agent-actions/{shortCode}/complete` |
 | `CancelAgentAction` | `POST /agent-actions/{shortCode}/cancel` |
+| `SuggestChangeableFacts` | `POST /changeable-fact-suggestions` |
 
 `ListExecutions` answers one page. Pass its `NextPageCursor` as `PageCursor` to read the next one. An empty `NextPageCursor` marks the last page.
 
@@ -112,6 +113,27 @@ completed, err := client.CompleteAgentAction(ctx, shortCode, "order-1042",
 ```
 
 Leave `FinalAmount` nil to count the checked amount. A pointer to `0` sends `0`. If the action never ran, call `client.CancelAgentAction(ctx, shortCode, "order-1042")`. The SDK sends your `actionId` as you wrote it, and a retry sends the same bytes.
+
+## Set up path to yes
+
+This call reads a `scoring`, `eligibility` or `policy` ruleset that you wrote and suggests a starting `changeableFacts` list for a `path-to-yes` ruleset.
+
+```go
+suggestions, err := client.SuggestChangeableFacts(ctx, innerRuleset,
+	&boe.SuggestChangeableFactsOptions{TargetOutcome: "rosette"})
+if err != nil {
+	return err
+}
+for _, fact := range suggestions.SuggestedChangeableFacts {
+	fmt.Println(fact.Field, fact.Kind, fact.AuthorMustAdd)
+}
+```
+
+A `scoring` ruleset needs a `TargetOutcome`. Pass `nil` for `eligibility` or `policy` to use the default. `Kind` says which other fields are set. `ConditionsNotRead` lists the conditions BOE made no suggestion from.
+
+To reach a different outcome in one run, set `TargetOutcome` on `boe.ExecuteOptions`.
+
+A register answer may carry `RegisterWarnings`. It is nil when there are none.
 
 ## Handle errors
 

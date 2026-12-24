@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"reflect"
 	"testing"
 	"time"
 )
@@ -50,6 +51,18 @@ func TestRegisterSendsTheRulesetAsTheBody(t *testing.T) {
 	}
 	if *result != want {
 		t.Errorf("result = %+v, want %+v", *result, want)
+	}
+}
+
+func TestRegisterDecodesRegisterWarnings(t *testing.T) {
+	fake := newFakeBOE(t, cannedAnswer{201, `{"shortCode":"k7x2m9","registerWarnings":["One fact is not listed."]}`})
+	client := newTestClient(t, fake)
+	result, err := client.Register(context.Background(), creditScoreRuleset)
+	if err != nil {
+		t.Fatalf("Register: %v", err)
+	}
+	if result.RegisterWarnings == nil || !reflect.DeepEqual(*result.RegisterWarnings, []string{"One fact is not listed."}) {
+		t.Errorf("RegisterWarnings = %v", result.RegisterWarnings)
 	}
 }
 
@@ -180,6 +193,7 @@ func TestExecuteWithEveryOption(t *testing.T) {
 		Version:                "1.0.0+build/1",
 		Lineage:                true,
 		ArchiveExecutionResult: true,
+		TargetOutcome:          "rosette",
 		Runtime:                "go",
 		CorrelationID:          "order-42",
 		ParentExecutionID:      "e0",
@@ -193,7 +207,7 @@ func TestExecuteWithEveryOption(t *testing.T) {
 	if request.RawQuery != "version=1.0.0%2Bbuild%2F1" {
 		t.Errorf("query = %q", request.RawQuery)
 	}
-	assertJSONEqual(t, request.Body, `{"facts":{"Applicant":[{"income":72000}]},"options":{"lineage":true,"archiveExecutionResult":true,"runtime":"go","correlationId":"order-42","parentExecutionId":"e0","ruleId":"base-price","scenario":"holiday"}}`)
+	assertJSONEqual(t, request.Body, `{"facts":{"Applicant":[{"income":72000}]},"options":{"lineage":true,"archiveExecutionResult":true,"targetOutcome":"rosette","runtime":"go","correlationId":"order-42","parentExecutionId":"e0","ruleId":"base-price","scenario":"holiday"}}`)
 	if string(result.Lineage) != `{"executionId":"e"}` {
 		t.Errorf("Lineage = %s", result.Lineage)
 	}

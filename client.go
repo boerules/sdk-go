@@ -28,7 +28,7 @@ import (
 
 // SDKVersion is this module's release version. It travels in the
 // X-BOE-SDK-Version request header.
-const SDKVersion = "0.5.0"
+const SDKVersion = "0.6.0"
 
 // DefaultBaseURL is the one base URL every call uses: control plane, execute
 // and batch.
